@@ -7,32 +7,30 @@ const FEED_URL = `https://${SUBDOMAIN}.${DOMAIN}/feed`;
 const POSTS_DIR = path.join(process.cwd(), '_posts');
 
 async function getLatestPost() {
-  try {
-    const res = await fetch(`${FEED_URL}?t=${Date.now()}`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Accept': 'application/rss+xml, application/xml, text/xml, */*'
+  const proxies = [
+    `${FEED_URL}?t=${Date.now()}`,
+    `https://codetabs.com{encodeURIComponent(FEED_URL + '?t=' + Date.now())}`,
+    `https://corsproxy.io{encodeURIComponent(FEED_URL + '?t=' + Date.now())}`
+  ];
+
+  // Thử tải trực tiếp XML gốc từ Substack qua các cổng không lưu cache
+  for (const url of proxies) {
+    try {
+      console.log('Đang thử lấy XML từ:', url.split('?')[0]);
+      const res = await fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+        }
+      });
+      if (res.ok) {
+        const xml = await res.text();
+        const post = parseXml(xml);
+        if (post) return post;
       }
-    });
-    if (res.ok) {
-      const xml = await res.text();
-      const post = parseXml(xml);
-      if (post) return post;
-    }
-  } catch (e) {}
+    } catch (e) {}
+  }
 
-  try {
-    console.log('Đang tải XML mới nhất qua cổng trung gian AllOrigins...');
-    const aoHost = ['api', 'allorigins', 'win'].join('.');
-    const aoUrl = `https://${aoHost}/raw?url=${encodeURIComponent(FEED_URL + '?t=' + Date.now())}`;
-    const aoRes = await fetch(aoUrl);
-    if (aoRes.ok) {
-      const xml = await aoRes.text();
-      const post = parseXml(xml);
-      if (post) return post;
-    }
-  } catch (e) {}
-
+  // Cổng dự phòng cuối cùng: rss2json (có thể trễ 1 tiếng do cache)
   console.log('Chuyển sang cổng dự phòng rss2json...');
   const proxyHost = ['api', 'rss2json', 'com'].join('.');
   const proxyUrl = `https://${proxyHost}/v1/api.json?rss_url=${encodeURIComponent(FEED_URL)}`;
