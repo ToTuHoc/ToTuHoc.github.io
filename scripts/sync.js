@@ -7,16 +7,17 @@ const FEED_URL = `https://${SUBDOMAIN}.${DOMAIN}/feed`;
 const POSTS_DIR = path.join(process.cwd(), '_posts');
 
 async function getLatestPost() {
+  const ctHost = ['api', 'codetabs', 'com'].join('.');
+  const cpHost = ['corsproxy', 'io'].join('.');
   const proxies = [
     `${FEED_URL}?t=${Date.now()}`,
-    `https://codetabs.com{encodeURIComponent(FEED_URL + '?t=' + Date.now())}`,
-    `https://corsproxy.io{encodeURIComponent(FEED_URL + '?t=' + Date.now())}`
+    `https://${ctHost}/v1/proxy?quest=${encodeURIComponent(FEED_URL + '?t=' + Date.now())}`,
+    `https://${cpHost}/?${encodeURIComponent(FEED_URL + '?t=' + Date.now())}`
   ];
 
-  // Thử tải trực tiếp XML gốc từ Substack qua các cổng không lưu cache
+  // Cách 1: Tải trực tiếp XML gốc từ Substack
   for (const url of proxies) {
     try {
-      console.log('Đang thử lấy XML từ:', url.split('?')[0]);
       const res = await fetch(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -30,7 +31,7 @@ async function getLatestPost() {
     } catch (e) {}
   }
 
-  // Cổng dự phòng cuối cùng: rss2json (có thể trễ 1 tiếng do cache)
+  // Cách 2: Cổng dự phòng rss2json
   console.log('Chuyển sang cổng dự phòng rss2json...');
   const proxyHost = ['api', 'rss2json', 'com'].join('.');
   const proxyUrl = `https://${proxyHost}/v1/api.json?rss_url=${encodeURIComponent(FEED_URL)}`;
@@ -43,7 +44,8 @@ async function getLatestPost() {
       title: item.title.trim(),
       link: item.link.trim(),
       pubDate: new Date(item.pubDate.replace(' ', 'T') + 'Z'),
-      htmlContent: item.content || item.description || ''
+      htmlContent: item.content || item.description || '',
+      thumbnail: (item.thumbnail || item.enclosure?.link || '').replace(/&amp;/g, '&')
     };
   }
 
@@ -62,7 +64,11 @@ function parseXml(xml) {
   const contentMatch = item.match(/<content:encoded><!\[CDATA\[([\s\S]*?)\]\]><\/content:encoded>/);
   const htmlContent = contentMatch ? contentMatch[1] : '';
 
-  return { title, link, pubDate, htmlContent };
+  // Lấy ảnh Social preview từ thẻ <enclosure> hoặc <media:content> của Substack RSS
+  const encMatch = item.match(/<enclosure[^>]+url=["']([^"']+)["']/i) || item.match(/<media:content[^>]+url=["']([^"']+)["']/i);
+  const thumbnail = encMatch ? encMatch[1].replace(/&amp;/g, '&').trim() : '';
+
+  return { title, link, pubDate, htmlContent, thumbnail };
 }
 
 async function run() {
@@ -74,8 +80,9 @@ async function run() {
     process.exit(1);
   }
 
-  const { title, link, pubDate, htmlContent } = post;
+  const { title, link, pubDate, htmlContent, thumbnail } = post;
   console.log('Tìm thấy bài viết:', title);
+  console.log('Ảnh Social preview:', thumbnail || '(Không có)');
 
   const dateStr = pubDate.toISOString().split('T')[0];
   const slug = link.split('/p/')[1]?.replace(/[^a-z0-9-]/gi, '') || 'post';
@@ -86,13 +93,18 @@ async function run() {
     return;
   }
 
-  // 1. Lưu bài viết lên GitHub Pages
+  // 1. Lưu bài viết lên GitHub Pages (chèn ảnh Social preview lên đầu bài nếu chưa có trong nội dung)
   if (!fs.existsSync(POSTS_DIR)) fs.mkdirSync(POSTS_DIR, { recursive: true });
-  const mdContent = `---\nlayout: post\ntitle: "${title.replace(/"/g, '\\"')}"\ndate: ${pubDate.toISOString()}\ncanonical_url: "${link}"\n---\n\n${htmlContent}\n`;
-  fs.writeFileSync(filePath, mdContent, 'utf8');
-  console.log('Đã lưu bài mới vào GitHub Pages:', filePath);
+  const imageFrontMatter = thumbnail ? `\nimage: "${thumbnail}"` : '';
+  const coverImageHtml = (thumbnail && !htmlContent.includes(thumbnail))
+    ? `<p><img src="${thumbnail}" alt="${title.replace(/"/g, '&quot;')}"></p>\n\n`
+    : '';
 
-  // 2. Đăng nguyên bài viết dạng văn bản thuần lên Facebook Page (không hình, không link)
+  const mdContent = `---\nlayout: post\ntitle: "${title.replace(/"/g, '\\"')}"\ndate: ${pubDate.toISOString()}\ncanonical_url: "${link}"${imageFrontMatter}\n---\n\n${coverImageHtml}${htmlContent}\n`;
+  fs.writeFileSync(filePath, mdContent, 'utf8');
+  console.log('Đã lưu bài mới kèm ảnh bìa vào GitHub Pages:', filePath);
+
+  // 2. Đăng nguyên văn bài viết + ảnh Social preview lên Facebook Page (không chèn link)
   const plainText = htmlContent
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<\/h[1-6]>/gi, '\n\n')
@@ -109,20 +121,32 @@ async function run() {
 
   const fbMessage = `${title.toUpperCase()}\n\n${plainText}`;
   const fbHost = ['graph', 'facebook', 'com'].join('.');
-  const fbUrl = `https://${fbHost}/v21.0/${process.env.FB_PAGE_ID}/feed`;
+  
+  let fbUrl = `https://${fbHost}/v21.0/${process.env.FB_PAGE_ID}/feed`;
+  let fbPayload = {
+    message: fbMessage,
+    access_token: process.env.FB_PAGE_TOKEN
+  };
+
+  if (thumbnail) {
+    console.log('Đang đăng bài kèm ảnh Social preview lên Facebook Page...');
+    fbUrl = `https://${fbHost}/v21.0/${process.env.FB_PAGE_ID}/photos`;
+    fbPayload = {
+      url: thumbnail,
+      caption: fbMessage,
+      access_token: process.env.FB_PAGE_TOKEN
+    };
+  }
 
   const fbRes = await fetch(fbUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      message: fbMessage,
-      access_token: process.env.FB_PAGE_TOKEN
-    })
+    body: JSON.stringify(fbPayload)
   });
 
   const fbData = await fbRes.json();
-  if (fbData.id) {
-    console.log('Đã đăng bài viết thuần chữ lên Facebook Page thành công! Post ID:', fbData.id);
+  if (fbData.id || fbData.post_id) {
+    console.log('Đã đăng nguyên bài kèm ảnh Social preview lên Facebook Page thành công!');
   } else {
     console.error('Lỗi đăng Facebook:', fbData);
     process.exit(1);
