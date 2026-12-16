@@ -144,12 +144,11 @@ async function run() {
     body: JSON.stringify(fbPayload)
   });
 
-  const fbData = await fbRes.json();
+    const fbData = await fbRes.json();
   if (fbData.id || fbData.post_id) {
     console.log('Đã đăng nguyên bài kèm ảnh Social preview lên Facebook Page thành công!');
   } else {
-    console.error('Lỗi đăng Facebook:', fbData);
-    process.exit(1);
+    console.error('Lỗi đăng Facebook (vẫn tiếp tục đẩy bài lên GitHub Pages):', fbData);
   }
 }
 
