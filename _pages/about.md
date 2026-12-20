@@ -12,8 +12,8 @@ permalink: /about/
 ## Hệ sinh thái
 
 ### Tôi Tự Học
-- [Fanpage](https://www.facebook.com/ToiTuHocOfficial/)
-- [Tiktok](https://www.tiktok.com/@toituhocofficial)
+- [Fanpage](https://www.facebook.com/ToTuHoc/)
+- [Tiktok](https://www.tiktok.com/@TTuHoc)
 
 ## Blog
 - [Substack](https://www.toituhoc.substack.com)
