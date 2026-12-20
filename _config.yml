@@ -3,13 +3,13 @@
 #
 
 # Name of your site (displayed in the header)
-name: DATBOOK
+name: Tôi Tự Học
 
 # Name of the author
 author: Nguyễn Đỗ Thành Đạt
 
 # Short bio or description (displayed in the header)
-description: Trang thông tin về các sản phẩm và những bài viết mới nhất của Đạt
+description: Trang thông tin về các sản phẩm và những bài viết mới nhất của Tôi Tự Học
 
 # URL of your avatar or profile pic (you could use your GitHub profile pic)
 avatar: /images/avatar
@@ -22,10 +22,10 @@ avatar: /images/avatar
 footer-links:
   dribbble:
   email: thanhdatdonguyen@gmail.com
-  facebook: thanhdatndo
+  facebook: ToTuHoc
   flickr:
-  github: datbook
-  instagram: thanhdatndo
+  github: ToTuHoc
+  instagram: ToTuHoc
   linkedin: 
   pinterest:
   rss: rss
@@ -48,8 +48,8 @@ google_analytics:
 
 # Your website URL (e.g. http://github.io or http://amitmerchant.com)
 # Used for Sitemap.xml and your RSS feed
-url: https://nguyendothanhdat.github.io
-enforce_ssl: https://nguyendothanhdat.github.io
+url: https://ToTuHoc.github.io
+enforce_ssl: https://ToTuHoc.github.io
 
 # If you're hosting your site at a Project repository on GitHub pages
 # (http://github.io)
